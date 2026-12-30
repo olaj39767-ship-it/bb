@@ -484,3 +484,27 @@ test('separate copies of the app take turns, so they cannot oversell either', as
   await a.db.collection('locks').insertOne({ _id: 'write', owner: 'dead', until: Date.now() - 1 });
   await a.setPrice(p.id, 'price', 2500);
 });
+
+test('chart data: every day is present, totals match the books, long periods group by month', async () => {
+  const { inv, at } = await setup();
+  const p = await addEva(inv, 100);
+  at('2026-12-02T12:00:00Z'); await inv.sell({ productId: p.id, qty: 5 }, ME);
+  at('2026-12-10T12:00:00Z'); await inv.expense({ amount: 500, note: 'fuel' }, ME);
+  at('2026-12-20T12:00:00Z'); await inv.sell({ productId: p.id, qty: 3 }, ME); await inv.damage({ productId: p.id, qty: 1 }, ME);
+  at('2026-12-28T12:00:00Z');
+  const sum = (points, field) => points.reduce((n, x) => n + x[field], 0);
+  const month = await inv.trend('2026-12-01', '2026-12-28');
+  const books = await inv.summary('2026-12-01', '2026-12-28');
+  assert.equal(month.points.length, 28);
+  assert.equal(sum(month.points, 'revenue'), books.revenue);
+  assert.equal(sum(month.points, 'profit'), books.netProfit);
+  const year = await inv.trend('2026-01-01', '2026-12-28');
+  assert.equal(year.unit, 'month');
+  assert.equal(year.points.length, 12);
+  assert.equal(year.points[11].revenue, books.revenue);
+  const day = await inv.trend('2026-12-28', '2026-12-28');
+  assert.deepEqual([day.widened, day.points.length, day.points[0].key], [true, 7, '2026-12-22']);
+  const g = await inv.goal();
+  assert.equal(g.progress.length, 28);
+  assert.equal(g.progress.at(-1), g.soFar);
+});

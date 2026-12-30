@@ -51,9 +51,9 @@ function createServer({ inv, config }) {
       if (!(e instanceof UserError)) throw e;
       return res.status(400).json({ error: e.message });
     }
-    const [summary, pnl, customers, suppliers, trash, stock, history, goal, performance] = await Promise.all([
+    const [summary, pnl, customers, suppliers, trash, stock, history, goal, performance, trend] = await Promise.all([
       inv.summary(from, to), inv.profitLoss(from, to), inv.customers(), inv.suppliers(), inv.trash(), inv.stock(),
-      inv.entries({ from, to, limit: 300 }), inv.goal(), inv.performance(),
+      inv.entries({ from, to, limit: 300 }), inv.goal(), inv.performance(), inv.trend(from, to),
     ]);
     res.json({
       company: config.companyName,
@@ -63,7 +63,7 @@ function createServer({ inv, config }) {
         ...e,
         by: e.by === BY ? 'Dashboard' : /^\d{10,15}$/.test(e.by) ? 'Team member' : e.by,
       })),
-      projections, goal, performance,
+      projections, goal, performance, trend,
     });
   });
 

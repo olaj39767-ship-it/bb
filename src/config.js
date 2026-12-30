@@ -6,7 +6,7 @@ const envFile = path.join(root, '.env');
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
 module.exports = {
-  companyName: process.env.COMPANY_NAME || 'My Water Company',
+  companyName: process.env.COMPANY_NAME || 'Eeman Inc',
   timezone: process.env.TIMEZONE || 'Africa/Lagos',
   password: process.env.DASHBOARD_PASSWORD || '',
   port: Number(process.env.PORT || 3000),

@@ -6,13 +6,14 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const val = (selector) => $(selector)?.value ?? '';
 const splitKey = (text) => [text.slice(0, text.indexOf(':')), text.slice(text.indexOf(':') + 1)];
 
+const icon = (paths) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const NAV = {
-  home: ['Home', '⌂'],
-  record: ['Record', '＋'],
-  stock: ['Stock', '▤'],
-  people: ['People', '◎'],
-  reports: ['Reports', '≡'],
-  activity: ['Activity', '◷'],
+  home: ['Home', icon('<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>')],
+  record: ['Record', icon('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>')],
+  stock: ['Stock', icon('<path d="m12 3 9 5v8l-9 5-9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/>')],
+  people: ['People', icon('<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M19 15a7 7 0 0 1 3 6"/>')],
+  reports: ['Reports', icon('<path d="M4 20V10M12 20V4M20 20v-7"/>')],
+  activity: ['Activity', icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')],
 };
 let tab = 'home';
 let preset = 'month'; // longest period first; people narrow down from there
@@ -130,6 +131,7 @@ function datesFor(value) {
     date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
     return [date.toISOString().slice(0, 10), today];
   }
+  if (value === 'year') return [`${today.slice(0, 4)}-01-01`, today];
   if (value === 'month') return [`${today.slice(0, 8)}01`, today];
   return [today, today];
 }
@@ -161,8 +163,6 @@ function table(headers, rows, emptyText) {
 }
 
 const actionButton = (label, attrs, extraClass = '') => `<button type="button" class="small-button ${extraClass}" ${attrs}>${label}</button>`;
-const stat = (label, value, note = '', style = '') =>
-  `<div class="panel stat-card"><span>${label}</span><strong class="${style}">${value}</strong>${note ? `<span class="stat-note">${note}</span>` : ''}</div>`;
 const heading = (title, actions = '') => `<div class="page-heading"><h2>${title}</h2>${actions ? `<div class="page-heading-actions">${actions}</div>` : ''}</div>`;
 const segmented = (group, options, current) =>
   `<div class="segmented" role="tablist">${options.map(([value, label]) =>
@@ -203,7 +203,7 @@ function snapshotUi() {
   return {
     fields,
     focus: active && active.matches?.(KEPT) ? { key: keyOf(active), start: active.selectionStart, end: active.selectionEnd } : null,
-    newProductOpen: $('#new-product')?.open ?? false,
+    open: [...document.querySelectorAll('details[id]')].filter((el) => el.open).map((el) => el.id),
     scroll: window.scrollY,
   };
 }
@@ -216,7 +216,7 @@ function restoreUi(snap) {
     // A <select> only accepts values that still exist as options
     else if (element.tagName !== 'SELECT' || [...element.options].some((option) => option.value === value)) element.value = value;
   });
-  if ($('#new-product')) $('#new-product').open = snap.newProductOpen;
+  snap.open.forEach((id) => { const el = document.getElementById(id); if (el) el.open = true; });
   document.querySelectorAll('form[data-action]').forEach(syncCredit);
   if (snap.focus) {
     const element = [...document.querySelectorAll(KEPT)].find((candidate) => keyOf(candidate) === snap.focus.key);
@@ -245,29 +245,102 @@ function render() {
 }
 
 // ---- Pages ---------------------------------------------------------------
+// Short amounts for chart axes: ₦250k, ₦1.2m
+const shortMoney = (kobo) => {
+  const n = Math.abs(kobo) / 100;
+  const text = n >= 1e6 ? `${+(n / 1e6).toFixed(2)}m` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : `${+n.toFixed(0)}`;
+  return `${kobo < 0 ? '-' : ''}₦${text}`;
+};
+const dateText = (key, options) => new Date(`${key.length === 7 ? `${key}-01` : key}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+const COLORS = { sales: '#1e4fc2', profit: '#4f90ce' };
+
+function trendChart(id, series, extra = {}) {
+  const t = data.trend, monthly = t.unit === 'month';
+  return chartBox(id, {
+    labels: t.points.map((p) => dateText(p.key, monthly ? { month: 'short' } : { day: 'numeric', month: 'short' })),
+    titles: t.points.map((p) => dateText(p.key, monthly ? { month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' })),
+    series: series.map(({ field, ...s }) => ({ ...s, values: t.points.map((p) => p[field]) })),
+    format: money, tick: shortMoney, ...extra,
+  });
+}
+
+// Profit made so far this month against the target
+function goalChart() {
+  const g = data.goal;
+  const days = Array.from({ length: g.daysInMonth }, (_, i) => `${g.month}-${String(i + 1).padStart(2, '0')}`);
+  return chartBox('goal', {
+    labels: days.map((d) => dateText(d, { day: 'numeric', month: 'short' })),
+    series: [{ name: 'Profit so far', color: COLORS.sales, area: true, values: days.map((_, i) => g.progress[i] ?? null) }],
+    marker: { value: g.target, label: `Target ${shortMoney(g.target)}` },
+    format: money, tick: shortMoney, height: 240, summary: `Profit so far this month: ${money(g.soFar)} of a ${money(g.target)} target`,
+  });
+}
+const goalDone = (g) => Math.min(100, Math.max(0, Math.floor((g.soFar / g.target) * 100)));
+
+function targetCard() {
+  const g = data.goal;
+  if (!g.target) return `<div class="panel card side-target"><h2>Monthly target</h2><p class="muted">Set a profit target and see here if you are on track.</p><button type="button" class="primary" data-go="reports:goal">Set a target</button></div>`;
+  const status = g.reached ? '<span class="badge good">✓ Reached</span>' : g.onTrack ? '<span class="badge good">✓ On track</span>' : '<span class="badge warn">! Behind</span>';
+  return `<div class="panel card side-target"><div class="card-head"><h2>${esc(monthName(g.month).split(' ')[0])} target</h2>${status}</div>
+    <p class="target-line"><b>${money(g.soFar)}</b> <span class="muted">of ${money(g.target)} profit</span></p>
+    <div class="meter" role="img" aria-label="${goalDone(g)}% of target"><i style="width:${goalDone(g)}%"></i></div>
+    <p class="muted small">${g.reached ? 'Well done. You have hit this month\'s target.' : `${money(g.remaining)} to go, ${g.daysLeft ? `${plural(g.daysLeft, 'day')} left` : 'last day of the month'}.`}</p>
+    <button type="button" class="link" data-go="reports:goal">${g.reached ? 'See the details' : 'What to sell to get there'}</button></div>`;
+}
+
+// Horizontal bars, best seller first
+function productBars(limit = 5) {
+  const items = [...data.pnl.products].sort((a, b) => b.revenue - a.revenue);
+  if (!items.length) return '<p class="empty">No sales in this period.</p>';
+  const top = Math.max(1, items[0].revenue);
+  return `<ul class="bars">${items.slice(0, limit).map((p) => `<li><span>${esc(p.name)}<small>${p.qty} sold</small></span><b>${money(p.revenue)}</b><i style="width:${Math.max(1, (p.revenue / top) * 100)}%"></i></li>`).join('')}</ul>`;
+}
+
+function growthPill() {
+  const { previous, revenue, days } = data.pnl;
+  if (!previous.revenue) return '';
+  const change = Math.round(((revenue - previous.revenue) / previous.revenue) * 100);
+  const than = days === 1 ? 'the day before' : `the ${days} days before`;
+  return `<span class="growth">${change === 0 ? 'Same as' : `<b>${change > 0 ? '▲' : '▼'} ${Math.abs(change).toLocaleString('en-NG')}%</b> vs`} ${than}</span>`;
+}
+
 function pageHome() {
-  const s = data.summary;
-  const c = data.customers;
-  const v = data.suppliers;
+  const s = data.summary, c = data.customers, v = data.suppliers;
   const list = alerts();
   const recent = data.history.slice(0, 6).map((e) =>
-    `<tr><td class="date">${esc(e.day.slice(5))}</td><td class="wrap">${describeEntry(e)}</td><td class="num">${money(e.amount)}</td></tr>`);
-  return `<div class="stats">
-      ${stat('Sales', money(s.revenue), plural(s.salesCount, 'sale'))}
-      ${stat('Profit', money(s.netProfit), 'After expenses and losses', s.netProfit < 0 ? 'negative' : 'positive')}
-      ${stat('Customers owe you', money(c.total), c.owingCount ? plural(c.owingCount, 'customer') : 'All paid up', c.total ? 'warning' : '')}
-      ${stat('You owe suppliers', money(v.total), v.owingCount ? plural(v.owingCount, 'supplier') : 'All paid up', v.total ? 'warning' : '')}
-    </div>
-    <div class="quick-actions">
-      <button type="button" class="primary" data-go="record:sale">＋ Record a sale</button>
-      <button type="button" data-go="record:stock">Receive stock</button>
-      <button type="button" data-go="record:expense">Add expense</button>
-    </div>
-    <div class="home-grid">
-      <div class="panel card"><h2>Needs attention</h2>${list.length ? `<div class="attention">${alertItems(list)}</div>` : '<p class="empty">All good. Nothing needs attention.</p>'}</div>
-      <div class="panel card"><div class="card-head"><h2>Recent activity</h2><button type="button" class="link" data-go="activity">See all</button></div>
+    `<tr><td class="date">${esc(dateText(e.day, { day: 'numeric', month: 'short' }))}</td><td class="wrap">${describeEntry(e)}</td><td class="num">${money(e.amount)}</td></tr>`);
+  const mini = (label, value, field, color, cls = '') => `<div class="panel mini"><span>${label}</span><strong class="${cls}">${value}</strong>
+    ${chartBox(`spark-${field}`, { spark: true, labels: data.trend.points.map((p) => p.key), series: [{ name: label, color, values: data.trend.points.map((p) => p[field]) }] })}</div>`;
+  const owed = (label, total, note, go) => `<button type="button" class="owed" data-go="${go}"><span>${label}<small>${note}</small></span><b class="${total ? 'warning' : ''}">${money(total)}</b></button>`;
+  return `<div class="home">
+    <div class="home-main">
+      <section class="hero">
+        <div class="hero-head"><div><span>Total sales</span><strong>${money(s.revenue)}</strong></div>${growthPill()}</div>
+        ${trendChart('hero', [{ field: 'revenue', name: 'Sales', color: '#7fb2ee', area: true }], { height: 190, summary: `Sales over time, ${money(s.revenue)} in total` })}
+        ${data.trend.widened ? '<p class="hero-note">The line shows the last 7 days.</p>' : ''}
+      </section>
+      <div class="minis">
+        ${mini('Profit', money(s.netProfit), 'profit', COLORS.sales, s.netProfit < 0 ? 'negative' : '')}
+        ${mini('Expenses', money(s.expenses), 'expenses', COLORS.sales)}
+        ${mini('Number of sales', s.salesCount.toLocaleString('en-NG'), 'sales', COLORS.sales)}
+      </div>
+      <div class="panel card best"><h2>Best sellers</h2>${productBars()}</div>
+      <div class="panel card recent"><div class="card-head"><h2>Recent activity</h2><button type="button" class="link" data-go="activity">See all</button></div>
         ${table([{ label: 'Date' }, { label: 'What' }, { label: 'Amount', right: true }], recent, 'Nothing recorded in this period.')}</div>
-    </div>`;
+    </div>
+    <div class="home-side">
+      <div class="quick-actions">
+        <button type="button" class="primary" data-go="record:sale">＋ Record a sale</button>
+        <button type="button" data-go="record:stock">Stock in</button>
+        <button type="button" data-go="record:expense">Expense</button>
+      </div>
+      ${targetCard()}
+      <div class="panel card side-owed"><h2>Money owed</h2>
+        ${owed('Customers owe you', c.total, c.owingCount ? plural(c.owingCount, 'customer') : 'All paid up', 'people:customer')}
+        ${owed('You owe suppliers', v.total, v.owingCount ? plural(v.owingCount, 'supplier') : 'All paid up', 'people:supplier')}</div>
+      <div class="panel card side-alerts"><h2>Needs attention</h2>${list.length ? `<div class="attention">${alertItems(list)}</div>` : '<p class="empty">All good. Nothing needs attention.</p>'}</div>
+    </div>
+  </div>`;
 }
 
 const RECORD_TYPES = [['sale', 'Sale'], ['stock', 'Stock in'], ['expense', 'Expense'], ['loss', 'Loss']];
@@ -367,6 +440,9 @@ function reportPnl() {
   const productRows = r.products.map((p) =>
     `<tr><td class="product-cell">${esc(p.name)}</td><td class="num">${p.qty}</td><td class="num">${money(p.revenue)}</td><td class="num ${p.profit < 0 ? 'negative' : ''}"><b>${money(p.profit)}</b></td></tr>`);
   return `<p class="summary">${r.from === r.to ? esc(r.from) : `${esc(r.from)} to ${esc(r.to)}`}</p>
+    <div class="panel card"><h2>Sales and profit</h2>${trendChart('pnl', [{ field: 'revenue', name: 'Sales', color: COLORS.sales }, { field: 'profit', name: 'Profit', color: COLORS.profit }], { height: 240, summary: `Sales ${money(r.revenue)}, profit ${money(r.netProfit)}` })}
+      ${data.trend.widened ? '<p class="muted small">The chart shows the last 7 days.</p>' : ''}
+      <details class="more" id="pnl-numbers"><summary>Show the numbers</summary>${table([{ label: data.trend.unit === 'month' ? 'Month' : 'Day' }, { label: 'Sales', right: true }, { label: 'Profit', right: true }], data.trend.points.filter((p) => p.revenue || p.profit).map((p) => `<tr><td>${dateText(p.key, data.trend.unit === 'month' ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' })}</td><td class="num">${money(p.revenue)}</td><td class="num">${money(p.profit)}</td></tr>`), 'Nothing recorded in this period.')}</details></div>
     <div class="panel card"><table class="statement"><tbody>
       ${line('Sales', money(r.revenue), 'total')}
       ${line('Cost of the goods sold', minus(r.costOfSales))}
@@ -412,7 +488,7 @@ function reportGoal() {
       <label>${g.target ? 'Change your monthly profit target (₦)' : 'How much profit do you want to make each month? (₦)'}<input name="amount" inputmode="decimal" placeholder="e.g. 500000" ${g.target ? '' : 'required'}></label>
       <button class="primary">${g.target ? 'Update target' : 'Set target'}</button>${g.target ? '<p class="muted small">Leave it empty and save to remove the target.</p>' : ''}</form></div>`;
   if (!g.target) return `<p class="summary">Set a monthly profit target and this page shows whether you are on track and what to sell to reach it.</p>${form}`;
-  const done = Math.min(100, Math.max(0, Math.round((g.soFar / g.target) * 100)));
+  const done = goalDone(g);
   const verdict = g.reached ? `<b class="positive">Target reached.</b> You have made ${money(g.soFar)} this month.`
     : g.onTrack ? `<b class="positive">On track.</b> At your recent pace you will finish ${monthName(g.month)} with about ${money(g.projected)}.`
     : `<b class="warning">Behind pace.</b> At your recent pace you will finish ${monthName(g.month)} with about ${money(g.projected)}, ${money(g.target - g.projected)} short.`;
@@ -425,7 +501,7 @@ function reportGoal() {
     : '<div class="panel card"><p class="empty">Record some sales and this shows what you need to sell.</p></div>';
   return `<div class="panel card goal"><div class="goal-top"><div><span class="muted">${monthName(g.month)} profit</span><strong>${money(g.soFar)}</strong></div><div class="num"><span class="muted">Target</span><strong>${money(g.target)}</strong></div></div>
       <div class="meter" role="img" aria-label="${done}% of target"><i style="width:${done}%"></i></div>
-      <p>${verdict} <span class="muted">${g.daysLeft ? `${plural(g.daysLeft, 'day')} left.` : 'Last day of the month.'}</span></p></div>${plan}${form}`;
+      <p>${verdict} <span class="muted">${g.daysLeft ? `${plural(g.daysLeft, 'day')} left.` : 'Last day of the month.'}</span></p>${goalChart()}</div>${plan}${form}`;
 }
 
 function pageReports() {
@@ -471,12 +547,13 @@ function deletedView() {
 const PAGES = { home: pageHome, record: pageRecord, stock: pageStock, people: pagePeople, reports: pageReports, activity: pageActivity };
 
 function draw() {
-  $('#tabs').innerHTML = Object.entries(NAV).map(([id, [label, icon]]) =>
-    `<button type="button" data-tab="${id}" class="${id === tab ? 'on' : ''}"><span class="nav-icon" aria-hidden="true">${icon}</span>${label}</button>`).join('');
+  $('#tabs').innerHTML = Object.entries(NAV).map(([id, [label, svg]]) =>
+    `<button type="button" data-tab="${id}" class="${id === tab ? 'on' : ''}"><span class="nav-icon">${svg}</span>${label}</button>`).join('');
   $('#filters').hidden = !(tab === 'home' || (tab === 'reports' && view.reports === 'pnl') || (tab === 'activity' && view.activity === 'all'));
   $('.date-range').hidden = preset !== 'custom';
   document.querySelectorAll('[data-p]').forEach((button) => button.classList.toggle('on', button.dataset.p === preset));
   $('#page').innerHTML = PAGES[tab]();
+  drawCharts();
   $('#customer-names').innerHTML = data.customers.list.map((c) => `<option value="${esc(c.name)}">`).join('');
   $('#supplier-names').innerHTML = data.suppliers.list.map((c) => `<option value="${esc(c.name)}">`).join('');
   renderNotifications();

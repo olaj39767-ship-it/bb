@@ -571,6 +571,29 @@ async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Af
     return { ...current, days, previous };
   }
 
+  // Totals per day or per month, with empty days filled in as zero, for the charts.
+  async function series(from, to, unit) {
+    const rows = await entries({ from, to, limit: -1 });
+    const size = unit === 'month' ? 7 : 10;
+    const points = new Map();
+    for (let day = from; day <= to; day = addDays(day, 1)) points.set(day.slice(0, size), { key: day.slice(0, size), revenue: 0, profit: 0, expenses: 0, sales: 0 });
+    for (const e of rows) {
+      const p = points.get(e.day.slice(0, size));
+      if (e.type === 'sale') { p.revenue += e.amount; p.profit += e.amount - e.unit_cost * e.qty; p.sales++; }
+      else if (e.type === 'expense') { p.expenses += e.amount; p.profit -= e.amount; }
+      else if (e.type === 'damage') p.profit -= e.amount;
+    }
+    return [...points.values()];
+  }
+  // The chart line for a period. Under a week is too short to draw, so it shows the 7 days up to the end date.
+  async function trend(from, to) {
+    if (from > to) [from, to] = [to, from];
+    const span = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+    const start = span < 7 ? addDays(to, -6) : from;
+    const unit = span > 62 ? 'month' : 'day';
+    return { from: start, to, unit, widened: span < 7, points: await series(start, to, unit) };
+  }
+
   // ---- Product performance and the monthly goal -----------------------------
   // Plain arithmetic on your own sales, so every number can be traced. Recent = the last `windowDays` days,
   // compared with the same number of days before.
@@ -639,7 +662,9 @@ async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Af
     const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const daysLeft2 = daysInMonth - d;
     const month = await profitLoss(`${to.slice(0, 8)}01`, to);
-    const base = { target, month: to.slice(0, 7), daysInMonth, daysLeft: daysLeft2, soFar: month.netProfit };
+    let running = 0; // profit made so far, day by day
+    const progress = (await series(`${to.slice(0, 8)}01`, to, 'day')).map((p) => (running += p.profit));
+    const base = { target, month: to.slice(0, 7), daysInMonth, daysLeft: daysLeft2, soFar: month.netProfit, progress };
     if (!target) return base;
     const recent = await profitLoss(addDays(to, 1 - windowDays), to);
     const dailyGross = recent.grossProfit / windowDays;
@@ -662,7 +687,7 @@ async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Af
   const close = () => client.close();
 
   return { db, close, auth, today, products, product, find, addProduct, sell, restock, damage, expense, setPrice, removeProduct, restoreProduct,
-    entry, entries, voidEntry, restoreEntry, removeCustomer, restoreCustomer, renameCustomer, renameSupplier, trash, purge, undo, summary, profitLoss, customers, receivePayment, statement, suppliers, paySupplier, supplierStatement, removeSupplier, restoreSupplier, stock, projections, performance, goal, setTarget };
+    entry, entries, voidEntry, restoreEntry, removeCustomer, restoreCustomer, renameCustomer, renameSupplier, trash, purge, undo, summary, profitLoss, customers, receivePayment, statement, suppliers, paySupplier, supplierStatement, removeSupplier, restoreSupplier, stock, projections, trend, performance, goal, setTarget };
 }
 
 module.exports = { createInventory, UserError };

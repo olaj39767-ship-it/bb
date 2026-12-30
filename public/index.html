@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0a7c86">
-  <title>Inventory dashboard</title>
+  <meta name="theme-color" content="#0f1f47">
+  <title>Eeman Inc · Dashboard</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <form id="login" class="login-card panel" hidden>
-    <div class="brand-mark">W</div>
+    <div class="brand-mark">E</div>
     <h1>Welcome back</h1>
     <p class="muted">Sign in to manage your business.</p>
     <label for="pw">Password</label>
@@ -20,8 +20,8 @@
   <div id="app" class="shell" hidden>
     <aside class="sidebar">
       <a class="brand" href="#" aria-label="Home">
-        <span class="brand-mark">W</span>
-        <b>Waterline</b>
+        <span class="brand-mark">E</span>
+        <b>Eeman Inc</b>
       </a>
       <nav id="tabs" aria-label="Main navigation"></nav>
     </aside>
@@ -38,7 +38,7 @@
 
       <section id="filters" class="toolbar" hidden>
         <div class="presets" aria-label="Period">
-          <button data-p="month">This month</button><button data-p="week">This week</button><button data-p="yesterday">Yesterday</button><button data-p="today">Today</button><button data-p="custom">Custom</button>
+          <button data-p="year">This year</button><button data-p="month">This month</button><button data-p="week">This week</button><button data-p="yesterday">Yesterday</button><button data-p="today">Today</button><button data-p="custom">Custom</button>
         </div>
         <div class="date-range" hidden>
           <input type="date" id="from" aria-label="From"><span class="muted">to</span><input type="date" id="to" aria-label="To">
@@ -89,6 +89,7 @@
   <datalist id="customer-names"></datalist>
   <datalist id="supplier-names"></datalist>
   <div id="toasts" aria-live="polite" aria-atomic="false"></div>
+  <script src="/charts.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>
