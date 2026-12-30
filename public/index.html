@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a7c86">
+  <title>Inventory dashboard</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <form id="login" class="login-card panel" hidden>
+    <div class="brand-mark">W</div>
+    <h1>Welcome back</h1>
+    <p class="muted">Sign in to manage your business.</p>
+    <label for="pw">Password</label>
+    <input type="password" id="pw" autocomplete="current-password" required>
+    <button class="primary">Sign in</button>
+  </form>
+
+  <div id="app" class="shell" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Home">
+        <span class="brand-mark">W</span>
+        <b>Waterline</b>
+      </a>
+      <nav id="tabs" aria-label="Main navigation"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><p class="eyebrow" id="today"></p><h1 id="company"></h1></div>
+        <button class="icon-button" id="bell" type="button" title="Notifications" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span id="bell-count" hidden></span>
+        </button>
+        <div id="notif-panel" role="dialog" aria-label="Notifications" hidden></div>
+      </header>
+
+      <section id="filters" class="toolbar" hidden>
+        <div class="presets" aria-label="Period">
+          <button data-p="month">This month</button><button data-p="week">This week</button><button data-p="yesterday">Yesterday</button><button data-p="today">Today</button><button data-p="custom">Custom</button>
+        </div>
+        <div class="date-range" hidden>
+          <input type="date" id="from" aria-label="From"><span class="muted">to</span><input type="date" id="to" aria-label="To">
+        </div>
+      </section>
+
+      <section id="page"></section>
+    </main>
+  </div>
+
+  <dialog id="edit-dialog">
+    <form id="edit-form" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow">PRODUCT</p><h2 id="edit-title"></h2></div><button class="icon-button" value="cancel" formnovalidate aria-label="Close">×</button></div>
+      <input type="hidden" name="productId">
+      <label>Selling price (₦)<input name="price" inputmode="decimal" required></label>
+      <label>Cost price (₦)<input name="cost" inputmode="decimal" required></label>
+      <div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog">
+    <form id="rename-form" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow" id="rename-eyebrow"></p><h2>Rename</h2></div><button class="icon-button" value="cancel" formnovalidate aria-label="Close">×</button></div>
+      <label for="rename-to">New name<input id="rename-to" name="to" maxlength="60" autocomplete="off" required></label>
+      <p class="muted small">Their balance and history stay exactly as they are.</p>
+      <div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="pay-dialog">
+    <form id="pay-form" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow" id="pay-eyebrow"></p><h2 id="pay-title"></h2></div><button class="icon-button" value="cancel" formnovalidate aria-label="Close">×</button></div>
+      <label for="pay-who"><span id="pay-who-label"></span><select id="pay-who" name="customer" required></select></label>
+      <label for="pay-amount"><span id="pay-amount-label"></span><input id="pay-amount" name="amount" inputmode="decimal" required></label>
+      <div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save payment</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="statement-dialog" class="wide">
+    <div class="dialog-body">
+      <div class="dialog-head"><div><p class="eyebrow" id="statement-eyebrow"></p><h2 id="statement-title"></h2><p id="statement-balance" class="muted"></p></div>
+        <form method="dialog"><button class="icon-button" aria-label="Close">×</button></form></div>
+      <div id="statement-body"></div>
+      <div class="dialog-actions split"><button type="button" class="small-button danger" id="statement-delete">Delete</button><button type="button" class="small-button" id="statement-rename">Rename</button></div>
+    </div>
+  </dialog>
+
+  <datalist id="customer-names"></datalist>
+  <datalist id="supplier-names"></datalist>
+  <div id="toasts" aria-live="polite" aria-atomic="false"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "water-inventory",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bottled water company: inventory, accounting and projections dashboard",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "mongodb": "^8.0.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^12.1.0"
+  }
+}

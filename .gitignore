@@ -1,0 +1,8 @@
+node_modules/
+data/
+.env
+.wwebjs_cache/
+node
+water-inventory@*
+.env.example
+.claude/settings.local.json
