@@ -34,8 +34,15 @@ function createServer({ inv, config }) {
     next();
   });
 
+  // A named period is worked out here, in the company's own timezone, so the page needs only one request.
   const range = (query) => {
     const today = inv.today();
+    const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+    const named = {
+      year: [`${today.slice(0, 4)}-01-01`, today], month: [`${today.slice(0, 8)}01`, today], week: [addDays(today, -weekday), today],
+      yesterday: [addDays(today, -1), addDays(today, -1)], today: [today, today],
+    };
+    if (Object.hasOwn(named, query.period ?? '')) return named[query.period];
     const from = parseDate(query.from ?? '', today) ?? today;
     return [from, parseDate(query.to ?? '', today) ?? from];
   };
@@ -44,15 +51,8 @@ function createServer({ inv, config }) {
     let [from, to] = range(req.query);
     if (from > to) [from, to] = [to, from];
     const today = inv.today();
-    let projections;
-    try {
-      projections = await inv.projections({ horizonDays: Number(req.query.forecastDays ?? 30) });
-    } catch (e) {
-      if (!(e instanceof UserError)) throw e;
-      return res.status(400).json({ error: e.message });
-    }
-    const [summary, pnl, customers, suppliers, trash, stock, history, goal, performance, trend] = await Promise.all([
-      inv.summary(from, to), inv.profitLoss(from, to), inv.customers(), inv.suppliers(), inv.trash(), inv.stock(),
+    const [projections, summary, pnl, customers, suppliers, trash, stock, history, goal, performance, trend] = await Promise.all([
+      inv.projections(), inv.summary(from, to), inv.profitLoss(from, to), inv.customers(), inv.suppliers(), inv.trash(), inv.stock(),
       inv.entries({ from, to, limit: 300 }), inv.goal(), inv.performance(), inv.trend(from, to),
     ]);
     res.json({

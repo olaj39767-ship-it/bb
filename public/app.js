@@ -20,19 +20,77 @@ let preset = 'month'; // longest period first; people narrow down from there
 let data;
 const view = { record: 'sale', people: 'customer', reports: 'pnl', activity: 'all' };
 
-async function api(url, body) {
-  const response = await fetch(url, body ? {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  } : undefined);
-  const result = await response.json().catch(() => ({}));
-  if (response.status === 401 && url !== '/api/login') {
-    $('#app').hidden = true;
-    $('#login').hidden = false;
+// Shows one of: the opening splash, the login form, the app
+function show(screen) {
+  for (const id of ['splash', 'login', 'app']) $(`#${id}`).hidden = id !== screen;
+}
+
+// ---- Loading feedback ------------------------------------------------------
+// Every request runs the thin bar at the top, except the quiet once-a-minute refresh.
+let inFlight = 0;
+async function api(url, body, { silent = false } = {}) {
+  if (!silent) $('#bar').classList.toggle('on', ++inFlight > 0);
+  try {
+    const response = await fetch(url, body ? {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    } : undefined).catch(() => { throw new Error('No connection. Check your internet and try again.'); });
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401 && url !== '/api/login') show('login');
+    if (!response.ok) throw new Error(result.error || 'Something went wrong.');
+    return result;
+  } finally {
+    if (!silent) $('#bar').classList.toggle('on', --inFlight > 0);
   }
-  if (!response.ok) throw new Error(result.error || 'Something went wrong.');
-  return result;
+}
+
+// Puts a spinner in a button until the work is done, and stops it being pressed twice.
+let working = 0;
+async function withBusy(button, label, work) {
+  if (!button) return work();
+  if (button.classList.contains('busy')) return undefined;
+  const { innerHTML } = button;
+  const row = button.closest('tr');
+  working++;
+  button.style.minWidth = `${button.offsetWidth}px`;
+  button.classList.add('busy');
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  button.innerHTML = `<i class="spinner" aria-hidden="true"></i>${label ? esc(label) : `<span class="sr-only">Working…</span>`}`;
+  row?.classList.add('row-busy');
+  try { return await work(); }
+  finally {
+    working--;
+    button.innerHTML = innerHTML;
+    button.classList.remove('busy');
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+    button.style.minWidth = '';
+    row?.classList.remove('row-busy');
+  }
+}
+
+// Plays the entrance animation for a page people have just opened (never for background refreshes)
+function animateIn() {
+  const page = $('#page');
+  page.classList.remove('enter');
+  void page.offsetWidth; // restart it
+  page.classList.add('enter');
+  clearTimeout(animateIn.timer);
+  animateIn.timer = setTimeout(() => page.classList.remove('enter'), 1200);
+}
+
+// Grey shapes where the numbers will be, shown the moment the password is accepted
+function showSkeleton() {
+  data = undefined;
+  drawNav();
+  drawFilters();
+  const block = (height) => `<div class="bone" style="height:${height}px"></div>`;
+  $('#page').innerHTML = `<div class="home" role="status" aria-label="Loading your dashboard">
+    <div class="home-main">${block(298)}<div class="minis">${block(128).repeat(3)}</div>${block(240)}</div>
+    <div class="home-side">${block(102)}${block(190)}${block(180)}</div></div>`;
+  show('app');
 }
 
 // ---- Toasts -------------------------------------------------------------
@@ -64,8 +122,13 @@ function toast(message, options = {}) {
   };
   element.querySelector('.toast-close').addEventListener('click', dismiss);
   element.querySelector('.toast-timer').addEventListener('animationend', dismiss);
-  element.querySelector('.toast-action')?.addEventListener('click', () => { dismiss(); action.run(); });
+  element.querySelector('.toast-action')?.addEventListener('click', async (event) => { await withBusy(event.currentTarget, null, action.run); dismiss(); });
   box.append(element);
+  // An open dialog covers the page, so lift the messages above it
+  if (box.showPopover && document.querySelector('dialog[open]')) {
+    if (box.matches(':popover-open')) box.hidePopover();
+    box.showPopover();
+  }
   if (!$('#notif-panel').hidden) renderNotifications();
 }
 
@@ -122,38 +185,37 @@ function toggleNotifications(open = $('#notif-panel').hidden) {
   if (open) renderNotifications();
 }
 
-// ---- Dates -------------------------------------------------------------
-function datesFor(value) {
-  const today = data.today;
-  const date = new Date(`${today}T00:00:00Z`);
-  if (value === 'yesterday') return [data.yesterday, data.yesterday];
-  if (value === 'week') {
-    date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
-    return [date.toISOString().slice(0, 10), today];
-  }
-  if (value === 'year') return [`${today.slice(0, 4)}-01-01`, today];
-  if (value === 'month') return [`${today.slice(0, 8)}01`, today];
-  return [today, today];
-}
-
-async function load({ quiet = false } = {}) {
-  const query = () => new URLSearchParams({ from: $('#from').value, to: $('#to').value });
-  if (preset !== 'custom' && data) [$('#from').value, $('#to').value] = datesFor(preset);
-  data = await api(`/api/state?${query()}`);
-  if (preset !== 'custom') {
-    const [from, to] = datesFor(preset);
-    [$('#from').value, $('#to').value] = [from, to];
-    // The very first request has no dates yet, so fetch again for the period that is selected
-    if (data.summary.from !== from || data.summary.to !== to) data = await api(`/api/state?${query()}`);
-  }
+// ---- Loading the data ------------------------------------------------------
+let latestLoad = 0;
+async function load({ quiet = false, silent = false, animate = false } = {}) {
+  const mine = ++latestLoad;
+  const query = new URLSearchParams(preset === 'custom' ? { from: $('#from').value, to: $('#to').value } : { period: preset });
+  const fresh = await api(`/api/state?${query}`, undefined, { silent });
+  if (mine !== latestLoad) return; // a newer request was made meanwhile; let that one win
+  data = fresh;
+  if (preset !== 'custom') [$('#from').value, $('#to').value] = [data.summary.from, data.summary.to];
   $('#company').textContent = data.company;
   $('#today').textContent = new Date(`${data.today}T00:00:00Z`).toLocaleDateString('en-NG', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   }).toUpperCase();
-  $('#login').hidden = true;
-  $('#app').hidden = false;
+  const opening = $('#app').hidden;
+  show('app');
   render();
+  if (animate || opening) animateIn();
   announceNewAlerts(quiet);
+}
+
+// Changing the period: mark the choice at once and fade the old numbers until the new ones arrive
+async function changePeriod() {
+  drawFilters();
+  if (!data) return;
+  const page = $('#page');
+  page.classList.add('stale');
+  page.setAttribute('aria-busy', 'true');
+  const mine = latestLoad + 1;
+  try { await load({ animate: true }); }
+  catch (error) { toast(error.message, { type: 'error' }); }
+  finally { if (mine === latestLoad) { page.classList.remove('stale'); page.removeAttribute('aria-busy'); } }
 }
 
 // ---- Small building blocks ---------------------------------------------
@@ -239,6 +301,7 @@ function syncCredit(form) {
 }
 
 function render() {
+  if (!data) return; // still loading
   const snap = snapshotUi();
   draw();
   restoreUi(snap);
@@ -546,12 +609,20 @@ function deletedView() {
 
 const PAGES = { home: pageHome, record: pageRecord, stock: pageStock, people: pagePeople, reports: pageReports, activity: pageActivity };
 
-function draw() {
+function drawNav() {
   $('#tabs').innerHTML = Object.entries(NAV).map(([id, [label, svg]]) =>
     `<button type="button" data-tab="${id}" class="${id === tab ? 'on' : ''}"><span class="nav-icon">${svg}</span>${label}</button>`).join('');
+}
+
+function drawFilters() {
   $('#filters').hidden = !(tab === 'home' || (tab === 'reports' && view.reports === 'pnl') || (tab === 'activity' && view.activity === 'all'));
   $('.date-range').hidden = preset !== 'custom';
   document.querySelectorAll('[data-p]').forEach((button) => button.classList.toggle('on', button.dataset.p === preset));
+}
+
+function draw() {
+  drawNav();
+  drawFilters();
   $('#page').innerHTML = PAGES[tab]();
   drawCharts();
   $('#customer-names').innerHTML = data.customers.list.map((c) => `<option value="${esc(c.name)}">`).join('');
@@ -560,11 +631,13 @@ function draw() {
 }
 
 function goTo(spec) {
+  if (!data) return;
   const [next, sub] = spec.split(':');
   tab = next;
   if (sub) view[next] = sub;
   toggleNotifications(false);
   render();
+  animateIn();
   window.scrollTo(0, 0);
 }
 
@@ -704,17 +777,24 @@ document.addEventListener('submit', async (event) => {
   const form = event.target;
   if (form.id === 'login') {
     event.preventDefault();
+    form.classList.remove('shake');
     try {
-      await api('/api/login', { password: $('#pw').value });
-      $('#pw').value = '';
-      await load();
-    } catch (error) { toast(error.message, { type: 'error' }); }
+      await withBusy(form.querySelector('button.primary'), 'Signing in…', () => api('/api/login', { password: $('#pw').value }));
+    } catch (error) {
+      toast(error.message, { type: 'error' });
+      form.classList.add('shake');
+      $('#pw').select();
+      return;
+    }
+    $('#pw').value = '';
+    $('#toasts').replaceChildren(); // an earlier "Wrong password" no longer matters
+    await openDashboard();
     return;
   }
   if (form.id === 'pay-form') {
     event.preventDefault();
     if (event.submitter?.value === 'cancel') { $('#pay-dialog').close(); return; }
-    const saved = await send(LEDGER[$('#pay-dialog').dataset.kind || 'customer'].dialog.action, Object.fromEntries(new FormData(form)));
+    const saved = await withBusy(form.querySelector('.primary'), 'Saving…', () => send(LEDGER[$('#pay-dialog').dataset.kind || 'customer'].dialog.action, Object.fromEntries(new FormData(form))));
     if (saved) $('#pay-dialog').close();
     return;
   }
@@ -726,7 +806,7 @@ document.addEventListener('submit', async (event) => {
     const name = dialog.dataset.name;
     const to = $('#rename-to').value.trim().replace(/\s+/g, ' ');
     if (to === name) { dialog.close(); return; }
-    const saved = await send(L.rename, { name, to }, null, { message: `Renamed to ${to}`, detail: `Was ${name}`, undo: { action: L.rename, values: { name: to, to: name }, message: `Name changed back to ${name}` } });
+    const saved = await withBusy(form.querySelector('.primary'), 'Saving…', () => send(L.rename, { name, to }, null, { message: `Renamed to ${to}`, detail: `Was ${name}`, undo: { action: L.rename, values: { name: to, to: name }, message: `Name changed back to ${name}` } }));
     if (saved) dialog.close();
     return;
   }
@@ -736,23 +816,23 @@ document.addEventListener('submit', async (event) => {
     const values = Object.fromEntries(new FormData(form));
     const product = data.stock.items.find((item) => item.id === Number(values.productId));
     try {
-      for (const field of ['price', 'cost']) {
-        const typed = Number(String(values[field]).replace(/[₦,\s]/g, ''));
-        if (!Number.isNaN(typed) && Math.round(typed * 100) === product[field]) continue; // unchanged
-        await api('/api/action', { action: 'setPrice', productId: values.productId, field, value: values[field] });
-      }
+      await withBusy(form.querySelector('.primary'), 'Saving…', async () => {
+        for (const field of ['price', 'cost']) {
+          const typed = Number(String(values[field]).replace(/[₦,\s]/g, ''));
+          if (!Number.isNaN(typed) && Math.round(typed * 100) === product[field]) continue; // unchanged
+          await api('/api/action', { action: 'setPrice', productId: values.productId, field, value: values[field] });
+        }
+        await load();
+      });
       $('#edit-dialog').close();
-      await load();
       toast('Prices updated', { detail: product.name });
     } catch (error) { toast(error.message, { type: 'error' }); }
     return;
   }
   if (!form.matches('[data-action]')) return;
   event.preventDefault();
-  const button = form.querySelector('button.primary');
-  button.disabled = true;
-  await send(form.dataset.action, Object.fromEntries(new FormData(form)), form);
-  button.disabled = false;
+  const values = Object.fromEntries(new FormData(form));
+  await withBusy(form.querySelector('button.primary'), 'Saving…', () => send(form.dataset.action, values, form));
 });
 
 document.addEventListener('click', (event) => {
@@ -774,8 +854,7 @@ document.addEventListener('click', (event) => {
     $('#rename-to').select();
   } else if (button.id === 'statement-delete') {
     const dialog = $('#statement-dialog');
-    dialog.close();
-    deleteParty(dialog.dataset.kind, dialog.dataset.name);
+    withBusy(button, 'Deleting…', () => deleteParty(dialog.dataset.kind, dialog.dataset.name)).then(() => dialog.close());
   } else if ('clearFeed' in d) {
     feed.length = 0;
     renderNotifications();
@@ -786,14 +865,17 @@ document.addEventListener('click', (event) => {
     view[group] = value;
     if (group === 'people') { if ($('#people-search')) $('#people-search').value = ''; if ($('#people-settled')) $('#people-settled').checked = false; }
     render();
+    animateIn();
   } else if (d.p) {
     preset = d.p;
     if (preset === 'custom') render();
-    else load().catch((error) => toast(error.message, { type: 'error' }));
+    else changePeriod();
+  } else if ('retry' in d) {
+    openDashboard();
   } else if (d.restore) {
     const [kind, key] = splitKey(d.restore);
     const [action, values, message] = RESTORE[kind](key);
-    send(action, values, null, { message, detail: '' });
+    withBusy(button, null, () => send(action, values, null, { message, detail: '' }));
   } else if (d.payNew) {
     openPay(d.payNew);
   } else if (d.pay) {
@@ -801,13 +883,13 @@ document.addEventListener('click', (event) => {
     openPay(kind, name);
   } else if (d.statement) {
     const [kind, name] = splitKey(d.statement);
-    openStatement(kind, name);
+    withBusy(button, null, () => openStatement(kind, name));
   } else if (d.edit) {
     openEdit(d.edit);
   } else if (d.remove) {
-    deleteProduct(d.remove);
+    withBusy(button, null, () => deleteProduct(d.remove));
   } else if (d.void) {
-    deleteRecord(d.void);
+    withBusy(button, null, () => deleteRecord(d.void));
   } else if ('addProduct' in d) {
     $('#new-product').open = true;
     $('#new-product').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -830,11 +912,25 @@ document.addEventListener('change', (event) => {
   else if (['activity-filter', 'people-settled'].includes(target.id)) render();
   else if (target.id === 'from' || target.id === 'to') {
     preset = 'custom';
-    load().catch((error) => toast(error.message, { type: 'error' }));
+    changePeriod();
   }
 });
 
-load().catch(() => { $('#login').hidden = false; });
+// After signing in: show the shape of the page straight away, then fill it
+async function openDashboard() {
+  showSkeleton();
+  try { await load({ animate: true }); }
+  catch (error) {
+    if ($('#app').hidden) return; // sent back to the login form
+    $('#page').innerHTML = `<div class="panel card"><p class="empty">${esc(error.message)}<br><br><button type="button" class="primary" data-retry>Try again</button></p></div>`;
+  }
+}
+
+load().catch((error) => {
+  if (!$('#login').hidden) return; // not signed in
+  show('login');
+  toast(error.message, { type: 'error' });
+});
 setInterval(() => {
-  if (!$('#app').hidden && !document.hidden) load().catch((error) => toast(error.message, { type: 'error' }));
+  if (data && !$('#app').hidden && !document.hidden && !working && !inFlight) load({ silent: true }).catch(() => {}); // try again in a minute
 }, 60_000);

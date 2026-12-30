@@ -57,8 +57,8 @@ function drawChart(box, spec) {
     const points = s.values.map((v, i) => (v === null ? null : [x(i), y(v)])).filter(Boolean);
     if (!points.length) continue;
     const path = points.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join('');
-    if (s.area) svg.append(svgEl('path', { d: `${path}L${points.at(-1)[0]} ${y(0)}L${points[0][0]} ${y(0)}Z`, fill: s.color, 'fill-opacity': 0.14 }));
-    svg.append(svgEl('path', { d: path, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    if (s.area) svg.append(svgEl('path', { class: 'area', d: `${path}L${points.at(-1)[0]} ${y(0)}L${points[0][0]} ${y(0)}Z`, fill: s.color, 'fill-opacity': 0.14 }));
+    svg.append(svgEl('path', { class: 'line', pathLength: 1, d: path, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     const [ex, ey] = points.at(-1);
     svg.append(svgEl('circle', { class: 'dot', cx: ex, cy: ey, r: spec.spark ? 2.5 : 4, fill: s.color }));
   }

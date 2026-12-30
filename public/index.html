@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div id="bar" aria-hidden="true"></div>
+  <div id="splash" role="status" aria-label="Loading"><div class="brand-mark">E</div><i></i></div>
   <form id="login" class="login-card panel" hidden>
     <div class="brand-mark">E</div>
     <h1>Welcome back</h1>
@@ -45,7 +47,7 @@
         </div>
       </section>
 
-      <section id="page"></section>
+      <section id="page" aria-live="off"></section>
     </main>
   </div>
 
@@ -88,7 +90,7 @@
 
   <datalist id="customer-names"></datalist>
   <datalist id="supplier-names"></datalist>
-  <div id="toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="toasts" popover="manual" aria-live="polite" aria-atomic="false"></div>
   <script src="/charts.js" defer></script>
   <script src="/app.js" defer></script>
 </body>

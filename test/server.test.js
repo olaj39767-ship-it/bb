@@ -61,6 +61,15 @@ test('dashboard API requires login, records actions and exports', async (t) => {
   assert.equal(state.pnl.previous.revenue, 0);
   assert.equal(state.history.filter((e) => e.type === 'sale').at(-1).customer, 'Odunbaku');
   assert.match(await (await call('/api/export.csv')).text(), /"'=Eva"/);
+  // a named period is worked out by the server, so one request is enough
+  const { today } = state;
+  const period = async (name) => { const { from, to } = (await (await call(`/api/state?period=${name}`)).json()).summary; return [from, to]; };
+  assert.deepEqual(await period('year'), [`${today.slice(0, 4)}-01-01`, today]);
+  assert.deepEqual(await period('month'), [`${today.slice(0, 8)}01`, today]);
+  assert.deepEqual(await period('yesterday'), [state.yesterday, state.yesterday]);
+  const [monday] = await period('week');
+  assert.equal(new Date(`${monday}T00:00:00Z`).getUTCDay(), 1);
+  assert.ok(monday <= today);
 });
 
 test('logins work across copies of the app, end when the password changes, and lock after 5 wrong tries', async (t) => {

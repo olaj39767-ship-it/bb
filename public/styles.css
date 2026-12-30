@@ -156,7 +156,7 @@ dialog.wide { width: min(700px, calc(100% - 28px)); }
 .login-card h1, .login-card p { margin: 0; }
 
 /* Toasts */
-#toasts { position: fixed; z-index: 30; right: 22px; bottom: 22px; display: flex; width: min(390px, calc(100% - 28px)); flex-direction: column; gap: 10px; pointer-events: none; }
+#toasts { position: fixed; z-index: 30; inset: auto 22px 22px auto; margin: 0; padding: 0; overflow: visible; border: 0; background: none; display: flex; width: min(390px, calc(100% - 28px)); flex-direction: column; gap: 10px; pointer-events: none; }
 .toast { position: relative; display: flex; align-items: center; gap: 12px; overflow: hidden; padding: 13px 12px 15px 14px; border: 1px solid var(--line); border-radius: 13px; background: #fff; box-shadow: 0 14px 40px rgb(15 31 71 / 16%), 0 2px 6px rgb(15 31 71 / 6%); pointer-events: auto; animation: toast-in .28s cubic-bezier(.2, .9, .3, 1.2); }
 .toast.leaving { opacity: 0; transform: translateX(24px); transition: opacity .2s, transform .2s; }
 .toast-icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 50%; background: var(--brand-soft); color: var(--brand-dark); font-size: 14px; font-weight: 800; }
@@ -305,3 +305,50 @@ dialog.wide { width: min(700px, calc(100% - 28px)); }
   .mini { padding: 12px; }
 }
 #pnl-numbers { margin-top: 12px; }
+
+/* Loading and motion */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#bar { position: fixed; z-index: 40; inset: 0 0 auto; height: 3px; overflow: hidden; opacity: 0; transition: opacity .25s; pointer-events: none; }
+#bar.on { opacity: 1; transition-delay: .12s; }
+#bar::before { position: absolute; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--brand) 40%, var(--steel)); content: ""; transform: translateX(-100%); }
+#bar.on::before { animation: bar-slide 1.1s ease-in-out infinite; }
+#splash { display: grid; min-height: 100vh; place-content: center; justify-items: center; gap: 22px; }
+#splash .brand-mark { width: 58px; height: 58px; border-radius: 17px; font-size: 29px; animation: breathe 1.4s ease-in-out infinite; }
+#splash i { width: 116px; height: 3px; overflow: hidden; border-radius: 3px; background: var(--line); }
+#splash i::before { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--brand); content: ""; animation: bar-slide 1.1s ease-in-out infinite; }
+.spinner { display: inline-block; width: 1.05em; height: 1.05em; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -.18em; animation: spin .65s linear infinite; }
+button.busy { cursor: progress; opacity: .85; }
+.busy:not(:has(> .sr-only)) .spinner { margin-right: 8px; }
+.row-busy td { opacity: .55; transition: opacity .2s; }
+#page { transition: opacity .2s; }
+#page.stale { opacity: .45; transition-delay: .1s; }
+.bone { border-radius: 16px; background: linear-gradient(100deg, #e6e8ec 35%, #f3f4f7 50%, #e6e8ec 65%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
+#company:empty, #today:empty { width: 170px; border-radius: 6px; background: #e6e8ec; }
+#company:empty { height: 35px; } #today:empty { height: 15px; }
+.login-card { animation: rise .35s ease-out backwards; }
+.login-card.shake { animation: shake .4s ease; }
+dialog[open] { animation: pop .2s cubic-bezier(.2, .9, .3, 1.15); }
+dialog[open]::backdrop { animation: fade .2s; }
+.enter > *, .enter .home-main > *, .enter .home-side > * { animation: rise .35s ease-out backwards; }
+.enter > .home { animation: none; }
+.enter .home-main > :nth-child(2), .enter .home-side > :nth-child(2), .enter > :nth-child(2) { animation-delay: .05s; }
+.enter .home-main > :nth-child(3), .enter .home-side > :nth-child(3), .enter > :nth-child(3) { animation-delay: .1s; }
+.enter .home-main > :nth-child(n+4), .enter .home-side > :nth-child(n+4), .enter > :nth-child(n+4) { animation-delay: .15s; }
+.enter svg .line { stroke-dasharray: 1; animation: draw-line .8s ease-out backwards; }
+.enter svg .area, .enter svg .dot { animation: fade .4s ease-out .5s backwards; }
+.enter .bars i, .enter .meter i { transform-origin: left; animation: grow .6s cubic-bezier(.2, .8, .3, 1) .1s backwards; }
+@keyframes bar-slide { to { transform: translateX(250%); } }
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes breathe { 50% { transform: scale(1.07); } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes draw-line { from { stroke-dashoffset: 1; } }
+@keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+/* People who ask their device for less motion get simple fades and a slow spinner */
+@media (prefers-reduced-motion: reduce) {
+  .enter *, .enter > *, .login-card, .login-card.shake, dialog[open], #splash .brand-mark, .bone { animation: none !important; }
+  .spinner { animation-duration: 1.6s; }
+}
