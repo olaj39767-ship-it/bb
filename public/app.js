@@ -736,7 +736,7 @@ function openEdit(productId) {
   form.elements.productId.value = productId;
   form.elements.price.value = (product.price / 100).toFixed(2);
   form.elements.cost.value = (product.cost / 100).toFixed(2);
-  $('#edit-title').textContent = product.name;
+  form.elements.name.value = product.name;
   $('#edit-dialog').showModal();
 }
 
@@ -828,18 +828,16 @@ document.addEventListener('submit', async (event) => {
     if (event.submitter?.value === 'cancel') { $('#edit-dialog').close(); return; }
     const values = Object.fromEntries(new FormData(form));
     const product = data.stock.items.find((item) => item.id === Number(values.productId));
-    try {
-      await withBusy(form.querySelector('.primary'), 'Saving…', async () => {
-        for (const field of ['price', 'cost']) {
-          const typed = Number(String(values[field]).replace(/[₦,\s]/g, ''));
-          if (!Number.isNaN(typed) && Math.round(typed * 100) === product[field]) continue; // unchanged
-          await api('/api/action', { action: 'setPrice', productId: values.productId, field, value: values[field] });
-        }
-        await load();
-      });
-      $('#edit-dialog').close();
-      toast('Prices updated', { detail: product.name });
-    } catch (error) { toast(error.message, { type: 'error' }); }
+    const changes = {}; // send only what was changed
+    const name = values.name.trim().replace(/\s+/g, ' ');
+    if (name !== product.name) changes.name = name;
+    for (const field of ['price', 'cost']) {
+      if (Math.round(Number(values[field].replace(/[₦,\s]/g, '')) * 100) !== product[field]) changes[field] = values[field];
+    }
+    if (!Object.keys(changes).length) { $('#edit-dialog').close(); return; }
+    const saved = await withBusy(form.querySelector('.primary'), 'Saving…', () => send('editProduct', { productId: values.productId, ...changes }, null,
+      { message: 'Product updated', detail: changes.name ? `${product.name} is now ${name}` : product.name }));
+    if (saved) $('#edit-dialog').close();
     return;
   }
   if (!form.matches('[data-action]')) return;

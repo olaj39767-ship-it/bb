@@ -15,7 +15,7 @@ A web dashboard for a bottled-water business. It tracks stock, records sales and
 Six pages. The period buttons at the top (This year, This month, This week, Yesterday, Today, Custom) run from the longest to the shortest; it opens on This month.
 - **Home:** a sales chart for the chosen period, profit, expenses and number of sales, best sellers, your monthly target, money owed both ways, things that need attention, and recent activity. Point at a chart (or focus it and use the arrow keys) to read any day.
 - **Record:** one form each for a sale, stock coming in, an expense or a loss. Tick "Not paid in full yet" to sell or buy on credit (needs a customer or supplier name).
-- **Stock:** products, quantities, prices and stock value; add, re-price or delete products. **Add product** is also on Home and Record.
+- **Stock:** products, quantities, prices and stock value; add, rename, re-price or delete products. **Add product** is also on Home and Record.
 - **People:** Customers and Suppliers, each with what is owed, how old it is, a statement, and a Record payment button. Open a statement to **Rename** (balance and history stay) or Delete.
 - **Reports:**
   - *Profit & loss* for the chosen period.

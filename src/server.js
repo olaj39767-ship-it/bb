@@ -86,6 +86,7 @@ function createServer({ inv, config }) {
     damage: (b) => inv.damage({ productId: Number(b.productId), qty: qty(b.qty), note: b.note }, BY),
     expense: (b) => inv.expense({ amount: num(b.amount, parseAmount, 'Amount'), note: b.note }, BY),
     setPrice: (b) => inv.setPrice(Number(b.productId), b.field, num(b.value, parseAmount, 'Price')),
+    editProduct: (b) => inv.editProduct(Number(b.productId), { name: b.name, price: optional(b.price, 'Selling price'), cost: optional(b.cost, 'Cost price') }),
     removeProduct: (b) => inv.removeProduct(Number(b.productId)),
     void: (b) => inv.voidEntry(Number(b.id)),
     restoreRecord: (b) => inv.restoreEntry(Number(b.id)),

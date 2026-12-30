@@ -508,3 +508,19 @@ test('chart data: every day is present, totals match the books, long periods gro
   assert.equal(g.progress.length, 28);
   assert.equal(g.progress.at(-1), g.soFar);
 });
+
+test('editing a product fixes its name everywhere, refuses a name in use, and saves all or nothing', async () => {
+  const { inv } = await setup();
+  const p = await addEva(inv, 10);
+  await inv.addProduct({ name: 'Nestle', cost: 100, price: 200 }, ME);
+  await inv.sell({ productId: p.id, qty: 1 }, ME);
+  await inv.editProduct(p.id, { name: '  Eva   50cl ' });
+  const fixed = await inv.product(p.id);
+  assert.deepEqual([fixed.name, fixed.price, fixed.cost, fixed.stock], ['Eva 50cl', 220000, 180000, 9]);
+  assert.equal((await inv.entries({ from: '2026-12-01', to: '2026-12-31' }))[0].product, 'Eva 50cl');
+  await inv.editProduct(p.id, { name: 'EVA 50cl' }); // only the capitals
+  await assert.rejects(inv.editProduct(p.id, { name: 'nestle', price: 999 }), /already exists/);
+  await assert.rejects(inv.editProduct(p.id, { name: '123' }), /needs some letters/);
+  await assert.rejects(inv.editProduct(p.id, { name: 'Good name', price: -1 }), UserError);
+  assert.deepEqual([(await inv.product(p.id)).name, (await inv.product(p.id)).price], ['EVA 50cl', 220000]);
+});

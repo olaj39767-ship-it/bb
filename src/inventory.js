@@ -129,9 +129,14 @@ async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Af
     return id;
   }
 
-  async function addProduct({ name, cost, price, qty = 0 }, by) {
-    name = String(name ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  const productName = (text) => {
+    const name = String(text ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
     if (!key(name) || /^[\d.]+$/.test(key(name))) throw new UserError('Product name needs some letters, e.g. "Eva 75cl".');
+    return name;
+  };
+
+  async function addProduct({ name, cost, price, qty = 0 }, by) {
+    name = productName(name);
     const c = money(cost, 'Cost price'), p = money(price, 'Selling price');
     count(qty, { zero: true });
     return tx(async () => {
@@ -202,6 +207,23 @@ async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Af
     return tx(async () => {
       await product(productId);
       await C.products.updateOne({ _id: productId }, { $set: { [field]: money(value, 'Price') } });
+      return product(productId);
+    });
+  }
+
+  // Changes only what is given. Records point at the product, not its name, so past sales show the new name too.
+  function editProduct(productId, { name, price, cost }) {
+    return tx(async () => {
+      await product(productId);
+      const change = {};
+      if (name !== undefined) {
+        change.name = productName(name);
+        change.key = key(change.name);
+        if (await C.products.findOne({ key: change.key, active: 1, _id: { $ne: productId } })) throw new UserError(`"${change.name}" already exists.`);
+      }
+      if (price !== undefined) change.price = money(price, 'Selling price');
+      if (cost !== undefined) change.cost = money(cost, 'Cost price');
+      if (Object.keys(change).length) await C.products.updateOne({ _id: productId }, { $set: change });
       return product(productId);
     });
   }
@@ -686,7 +708,7 @@ async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Af
 
   const close = () => client.close();
 
-  return { db, close, auth, today, products, product, find, addProduct, sell, restock, damage, expense, setPrice, removeProduct, restoreProduct,
+  return { db, close, auth, today, products, product, find, addProduct, sell, restock, damage, expense, setPrice, editProduct, removeProduct, restoreProduct,
     entry, entries, voidEntry, restoreEntry, removeCustomer, restoreCustomer, renameCustomer, renameSupplier, trash, purge, undo, summary, profitLoss, customers, receivePayment, statement, suppliers, paySupplier, supplierStatement, removeSupplier, restoreSupplier, stock, projections, trend, performance, goal, setTarget };
 }
 

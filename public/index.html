@@ -70,8 +70,9 @@
 
   <dialog id="edit-dialog">
     <form id="edit-form" method="dialog">
-      <div class="dialog-head"><div><p class="eyebrow">PRODUCT</p><h2 id="edit-title"></h2></div><button class="icon-button" value="cancel" formnovalidate aria-label="Close">×</button></div>
+      <div class="dialog-head"><div><p class="eyebrow">PRODUCT</p><h2>Edit product</h2></div><button class="icon-button" value="cancel" formnovalidate aria-label="Close">×</button></div>
       <input type="hidden" name="productId">
+      <label>Product name<input name="name" required maxlength="60" autocomplete="off"></label>
       <label>Selling price (₦)<input name="price" inputmode="decimal" required></label>
       <label>Cost price (₦)<input name="cost" inputmode="decimal" required></label>
       <div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save</button></div>
