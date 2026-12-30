@@ -15,7 +15,7 @@ A web dashboard for a bottled-water business. It tracks stock, records sales and
 Six pages. The period buttons at the top (This year, This month, This week, Yesterday, Today, Custom) run from the longest to the shortest; it opens on This month.
 - **Home:** a sales chart for the chosen period, profit, expenses and number of sales, best sellers, your monthly target, money owed both ways, things that need attention, and recent activity. Point at a chart (or focus it and use the arrow keys) to read any day.
 - **Record:** one form each for a sale, stock coming in, an expense or a loss. Tick "Not paid in full yet" to sell or buy on credit (needs a customer or supplier name).
-- **Stock:** products, quantities, prices and stock value; add, re-price or delete products.
+- **Stock:** products, quantities, prices and stock value; add, re-price or delete products. **Add product** is also on Home and Record.
 - **People:** Customers and Suppliers, each with what is owed, how old it is, a statement, and a Record payment button. Open a statement to **Rename** (balance and history stay) or Delete.
 - **Reports:**
   - *Profit & loss* for the chosen period.
@@ -44,6 +44,7 @@ Six pages. The period buttons at the top (This year, This month, This week, Yest
 `COMPANY_NAME`, `DASHBOARD_PASSWORD`, `TIMEZONE` (default Africa/Lagos), `LOW_STOCK` (default 10), `PORT` (3000), `HOST` (127.0.0.1), `MONGODB_URI` (required), `MONGODB_DB` (default water_inventory).
 
 ## Good to know
+- **On a phone:** open the site and choose Add to Home Screen (iPhone: Share menu; Android: browser menu) to use it like an app.
 - Count each product the way you sell it (pack, bag, dispenser bottle). To sell both packs and singles, add them as two products.
 - There is one login: the dashboard password gives full access. Do not share it.
 - Back up the MongoDB database regularly; it holds all records.

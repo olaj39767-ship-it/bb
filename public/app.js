@@ -224,6 +224,19 @@ function table(headers, rows, emptyText) {
   return `<div class="scroll"><table><thead><tr>${headers.map((header) => `<th class="${header.right ? 'num' : ''}">${header.label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
+// On phones a wide table turns into cards, so each cell needs to carry its own column name (the CSS shows it)
+function labelTables(root) {
+  root.querySelectorAll('.scroll table').forEach((element) => {
+    const labels = [...element.querySelectorAll('th')].map((th) => th.textContent);
+    if (labels.length < 4) return; // narrow enough to stay a table
+    element.classList.add('cards');
+    element.querySelectorAll('tbody tr').forEach((tr) => {
+      [...tr.cells].forEach((td, i) => { td.dataset.label = labels[i]; });
+      (tr.querySelector('.product-cell') ?? tr.querySelector('.wrap') ?? tr.cells[0]).classList.add('title');
+    });
+  });
+}
+
 const actionButton = (label, attrs, extraClass = '') => `<button type="button" class="small-button ${extraClass}" ${attrs}>${label}</button>`;
 const heading = (title, actions = '') => `<div class="page-heading"><h2>${title}</h2>${actions ? `<div class="page-heading-actions">${actions}</div>` : ''}</div>`;
 const segmented = (group, options, current) =>
@@ -393,9 +406,10 @@ function pageHome() {
     </div>
     <div class="home-side">
       <div class="quick-actions">
-        <button type="button" class="primary" data-go="record:sale">＋ Record a sale</button>
+        ${data.stock.items.length ? '<button type="button" class="primary" data-go="record:sale">＋ Record a sale</button>' : '<button type="button" class="primary" data-add-product>＋ Add your first product</button>'}
         <button type="button" data-go="record:stock">Stock in</button>
         <button type="button" data-go="record:expense">Expense</button>
+        ${data.stock.items.length ? '<button type="button" class="wide-button" data-add-product>Add product</button>' : ''}
       </div>
       ${targetCard()}
       <div class="panel card side-owed"><h2>Money owed</h2>
@@ -410,7 +424,8 @@ const RECORD_TYPES = [['sale', 'Sale'], ['stock', 'Stock in'], ['expense', 'Expe
 
 function pageRecord() {
   const options = '<option value="">Choose a product</option>' + data.stock.items.map((p) => `<option value="${p.id}">${esc(p.name)} (${p.stock} in stock)</option>`).join('');
-  const product = `<label>Product<select name="productId" required>${options}</select></label>`;
+  const product = `<label>Product<select name="productId" required>${options}</select></label>
+    <button type="button" class="link new-product-link" data-add-product>＋ Add a new product</button>`;
   const qty = (label) => `<label>${label}<input name="qty" inputmode="numeric" required></label>`;
   const credit = `<label class="check"><input type="checkbox" name="credit"> Not paid in full yet</label>
     <label hidden>Paid so far (₦)<input name="paid" inputmode="decimal" value="0" disabled></label>`;
@@ -427,6 +442,10 @@ function pageRecord() {
       <label>Reason <span class="muted">(optional)</span><input name="note" placeholder="e.g. Leaked in delivery"></label>`],
   };
   const [action, button, fields] = forms[view.record];
+  if (!data.stock.items.length && view.record !== 'expense') {
+    return `${heading('Record')}${segmented('record', RECORD_TYPES, view.record)}
+      <div class="panel form-card"><p class="empty">Add a product first, then you can record it here.</p><button type="button" class="primary full" data-add-product>＋ Add your first product</button></div>`;
+  }
   return `${heading('Record')}${segmented('record', RECORD_TYPES, view.record)}
     <div class="panel form-card"><form data-action="${action}">${fields}<button class="primary">${button}</button></form></div>`;
 }
@@ -441,16 +460,8 @@ function pageStock() {
       <td class="actions">${actionButton('Edit', `data-edit="${p.id}"`)} ${actionButton('Delete', `data-remove="${p.id}"`, 'danger')}</td></tr>`);
   return `${heading('Stock', '<button type="button" class="primary" data-add-product>＋ Add product</button>')}
     <p class="summary">${plural(s.items.length, 'product')} · ${plural(s.units, 'unit')} · worth ${money(s.costValue)} at cost</p>
-    <details id="new-product" class="panel card add-product"><summary>Add a product</summary>
-      <form class="inline-form" data-action="addProduct">
-        <label>Name<input name="name" placeholder="e.g. Eva 75cl pack" required maxlength="60"></label>
-        <label>Cost (₦)<input name="cost" inputmode="decimal" required></label>
-        <label>Selling price (₦)<input name="price" inputmode="decimal" required></label>
-        <label>Starting stock<input name="qty" inputmode="numeric" placeholder="0"></label>
-        <button class="primary">Add</button>
-      </form></details>
     <div class="panel card">${s.items.length > 8 ? '<div class="card-head"><input id="stock-search" type="search" placeholder="Search products" aria-label="Search products"></div>' : ''}
-      ${table([{ label: 'Product' }, { label: 'In stock', right: true }, { label: 'Cost', right: true }, { label: 'Price', right: true }, { label: '' }], rows, s.items.length ? 'No product matches that.' : 'No products yet. Add your first one above.')}</div>`;
+      ${table([{ label: 'Product' }, { label: 'In stock', right: true }, { label: 'Cost', right: true }, { label: 'Price', right: true }, { label: '' }], rows, s.items.length ? 'No product matches that.' : 'No products yet. Tap “Add product” to add your first one.')}</div>`;
 }
 
 // Customers owe you for credit sales; you owe suppliers for stock bought on credit. One screen drives both.
@@ -611,7 +622,7 @@ const PAGES = { home: pageHome, record: pageRecord, stock: pageStock, people: pa
 
 function drawNav() {
   $('#tabs').innerHTML = Object.entries(NAV).map(([id, [label, svg]]) =>
-    `<button type="button" data-tab="${id}" class="${id === tab ? 'on' : ''}"><span class="nav-icon">${svg}</span>${label}</button>`).join('');
+    `<button type="button" data-tab="${id}" class="${id === tab ? 'on' : ''}" ${id === tab ? 'aria-current="page"' : ''}><span class="nav-icon">${svg}</span>${label}</button>`).join('');
 }
 
 function drawFilters() {
@@ -624,6 +635,7 @@ function draw() {
   drawNav();
   drawFilters();
   $('#page').innerHTML = PAGES[tab]();
+  labelTables($('#page'));
   drawCharts();
   $('#customer-names').innerHTML = data.customers.list.map((c) => `<option value="${esc(c.name)}">`).join('');
   $('#supplier-names').innerHTML = data.suppliers.list.map((c) => `<option value="${esc(c.name)}">`).join('');
@@ -763,10 +775,11 @@ async function openStatement(kind, name) {
     $('#statement-balance').innerHTML = statement.balance > 0 ? L.statement.owes(money(statement.balance))
       : statement.balance < 0 ? L.statement.credit(money(-statement.balance)) : L.statement.settled;
     const rows = statement.lines.map((line) =>
-      `<tr><td>${esc(line.day)}</td><td>${line.kind === 'payment' ? `<span class="badge good">Payment</span> ${esc(line.text)}` : esc(line.text)}</td>
+      `<tr><td>${esc(line.day)}</td><td class="wrap">${line.kind === 'payment' ? `<span class="badge good">Payment</span> ${esc(line.text)}` : esc(line.text)}</td>
         <td class="num">${line.charge ? money(line.charge) : '—'}</td><td class="num">${line.payment ? money(line.payment) : '—'}</td>
         <td class="num ${line.balance > 0 ? 'warning' : ''}"><b>${money(line.balance)}</b></td></tr>`);
     $('#statement-body').innerHTML = table([{ label: 'Date' }, { label: 'Details' }, { label: L.statement.charged, right: true }, { label: 'Paid', right: true }, { label: 'Balance', right: true }], rows, 'Nothing recorded yet.');
+    labelTables($('#statement-body'));
     $('#statement-delete').textContent = `Delete ${L.noun}`;
     dialog.showModal();
   } catch (error) { toast(error.message, { type: 'error' }); }
@@ -831,8 +844,15 @@ document.addEventListener('submit', async (event) => {
   }
   if (!form.matches('[data-action]')) return;
   event.preventDefault();
+  if (event.submitter?.value === 'cancel') { form.closest('dialog').close(); return; }
   const values = Object.fromEntries(new FormData(form));
-  await withBusy(form.querySelector('button.primary'), 'Saving…', () => send(form.dataset.action, values, form));
+  const saved = await withBusy(form.querySelector('button.primary'), 'Saving…', () => send(form.dataset.action, values, form));
+  if (saved && form.id === 'product-form') {
+    $('#product-dialog').close();
+    // Added while recording something: choose the new product there
+    const select = $('#page [name="productId"]');
+    if (select) select.value = String(Math.max(...data.stock.items.map((p) => p.id)));
+  }
 });
 
 document.addEventListener('click', (event) => {
@@ -891,9 +911,8 @@ document.addEventListener('click', (event) => {
   } else if (d.void) {
     withBusy(button, null, () => deleteRecord(d.void));
   } else if ('addProduct' in d) {
-    $('#new-product').open = true;
-    $('#new-product').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    $('#new-product input[name="name"]').focus();
+    $('#product-dialog').showModal();
+    $('#product-form [name="name"]').focus();
   }
 });
 

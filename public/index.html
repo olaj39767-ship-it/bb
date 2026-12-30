@@ -2,9 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0f1f47">
   <title>Eeman Inc · Dashboard</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Eeman Inc">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -50,6 +54,19 @@
       <section id="page" aria-live="off"></section>
     </main>
   </div>
+
+  <dialog id="product-dialog">
+    <form id="product-form" method="dialog" data-action="addProduct">
+      <div class="dialog-head"><div><p class="eyebrow">STOCK</p><h2>Add a product</h2></div><button class="icon-button" value="cancel" formnovalidate aria-label="Close">×</button></div>
+      <label>Product name<input name="name" placeholder="e.g. Eva 75cl pack" required maxlength="60" autocomplete="off"></label>
+      <div class="pair">
+        <label>You buy it for (₦)<input name="cost" inputmode="decimal" autocomplete="off" required></label>
+        <label>You sell it for (₦)<input name="price" inputmode="decimal" autocomplete="off" required></label>
+      </div>
+      <label>How many do you have now?<input name="qty" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+      <div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Add product</button></div>
+    </form>
+  </dialog>
 
   <dialog id="edit-dialog">
     <form id="edit-form" method="dialog">

@@ -91,7 +91,6 @@ h2 { margin-bottom: 12px; font-size: 15px; letter-spacing: -.01em; }
 .segmented { display: inline-flex; gap: 2px; margin-bottom: 16px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
 .segmented button { padding: 7px 16px; border-color: transparent; background: transparent; color: var(--muted); font-weight: 600; }
 .segmented button.on { background: var(--brand-soft); color: var(--brand-dark); }
-@media (max-width: 480px) { .segmented { max-width: 100%; } .segmented button { padding: 7px 10px; font-size: 13px; } }
 
 /* Tables */
 .scroll { overflow-x: auto; }
@@ -131,11 +130,6 @@ label.check.inline { font-size: 12px; color: var(--muted); }
 details.more { color: var(--muted); font-size: 12px; }
 details.more summary { cursor: pointer; font-weight: 650; }
 details.more label { margin-top: 10px; }
-.add-product { padding: 14px 18px; }
-.add-product summary { cursor: pointer; font-weight: 650; }
-.inline-form { display: grid; grid-template-columns: minmax(180px, 1fr) repeat(3, minmax(110px, .5fr)) auto; gap: 10px; align-items: end; margin-top: 14px; }
-.inline-form label { display: grid; gap: 5px; color: #5f6067; font-size: 11px; font-weight: 650; }
-.inline-form button { min-height: 40px; }
 .card-head input[type="search"] { width: 240px; max-width: 100%; }
 
 /* Dialogs */
@@ -198,27 +192,6 @@ dialog.wide { width: min(700px, calc(100% - 28px)); }
 .notif-empty { margin: 0 2px; padding: 8px 0; color: var(--muted); font-size: 12px; }
 .attention .notif-item:last-child { margin-bottom: 0; }
 
-@media (max-width: 1050px) {
-  .inline-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .inline-form button { grid-column: 1 / -1; }
-}
-@media (max-width: 760px) {
-  .sidebar { position: sticky; inset: 0 0 auto; flex-direction: row; align-items: center; width: auto; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .brand { margin: 0; }
-  .brand b { display: none; }
-  .brand-mark { width: 32px; height: 32px; flex-basis: 32px; border-radius: 10px; font-size: 17px; }
-  #tabs { display: flex; overflow-x: auto; gap: 2px; }
-  #tabs button { flex: 0 0 auto; gap: 6px; padding: 8px 10px; font-size: 12px; }
-  .main { margin-left: 0; padding: 20px 14px 40px; }
-  h1 { font-size: 20px; }
-  .page-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
-  .inline-form { grid-template-columns: 1fr 1fr; }
-  #toasts { right: 14px; bottom: 14px; }
-}
-@media (max-width: 420px) {
-  .main { padding-right: 11px; padding-left: 11px; }
-  th, td { padding: 9px 7px; }
-}
 @media print {
   .sidebar, .toolbar, .topbar button, .page-heading-actions, .segmented, #toasts, #notif-panel { display: none !important; }
   .main { margin: 0; padding: 0; }
@@ -352,3 +325,108 @@ dialog[open]::backdrop { animation: fade .2s; }
   .enter *, .enter > *, .login-card, .login-card.shake, dialog[open], #splash .brand-mark, .bone { animation: none !important; }
   .spinner { animation-duration: 1.6s; }
 }
+
+/* Adding a product */
+.quick-actions .wide-button { grid-column: 1 / -1; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+button.link.new-product-link { justify-self: start; margin-top: -8px; padding-left: 0; font-size: 12px; }
+button.full { width: 100%; }
+
+/* ---- Phones ----------------------------------------------------------------
+   Everything below is phone-only (up to 760px); wider screens never see it. */
+@media (max-width: 760px) {
+  html { -webkit-text-size-adjust: 100%; }
+  body { -webkit-tap-highlight-color: transparent; }
+  button, a, select, summary, label.check { touch-action: manipulation; }
+  /* 16px stops iPhones zooming in when a field is tapped */
+  input:not([type="checkbox"]), select { min-height: 48px; font-size: 16px; }
+  input[type="checkbox"], .form-card label.check input { width: 22px; height: 22px; }
+  button { min-height: 44px; }
+  button:active { background: var(--brand-soft); }
+  button.primary:active { background: var(--brand-dark); }
+
+  /* Tabs move to the bottom, within reach of a thumb */
+  .sidebar { z-index: 10; inset: auto 0 0; width: auto; padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgb(15 31 71 / 7%); transition: transform .2s; }
+  .sidebar .brand { display: none; }
+  #tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
+  #tabs button { min-height: 52px; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 0; border: 0; font-size: 10.5px; }
+  #tabs button.on { background: none; color: var(--brand); }
+  #tabs .nav-icon { width: 46px; height: 26px; border-radius: 99px; transition: background .2s; }
+  #tabs button.on .nav-icon { background: var(--brand-soft); }
+  /* Out of the way while the keyboard is up */
+  .shell:has(input:not([type="checkbox"]):focus) .sidebar { transform: translateY(110%); }
+
+  .main { margin-left: 0; padding: 0 14px calc(86px + env(safe-area-inset-bottom)); }
+  .topbar { position: sticky; z-index: 5; top: 0; margin: 0 -14px 12px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: rgb(243 244 246 / 94%); }
+  .topbar .eyebrow { margin: 0; font-size: 9px; }
+  h1 { margin: 0; font-size: 19px; }
+  .icon-button { width: 44px; height: 44px; }
+  #notif-panel { top: calc(100% - 2px); right: 12px; width: calc(100vw - 24px); max-height: 70dvh; }
+  .notif-item { min-height: 54px; }
+
+  /* One row that swipes, instead of wrapping */
+  .toolbar { margin-bottom: 14px; }
+  .presets { display: flex; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .presets::-webkit-scrollbar, .segmented::-webkit-scrollbar { display: none; }
+  .presets button { min-height: 38px; flex: 1 0 auto; padding: 6px 13px; font-size: 13px; }
+  .date-range { width: 100%; }
+  .date-range input { min-width: 0; flex: 1; }
+  .segmented { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .segmented button { min-height: 40px; flex: 1 0 auto; padding: 7px 10px; font-size: 13px; }
+
+  .page-heading h2 { font-size: 20px; }
+  .page-heading-actions button, .button-link { min-height: 44px; }
+  .card { padding: 16px; }
+  .form-card { max-width: none; padding: 16px; }
+  .form-card label, dialog label { font-size: 13px; }
+  .form-card button.primary { min-height: 52px; font-size: 16px; }
+  label.check { min-height: 44px; font-size: 14px !important; }
+  details.more summary { padding: 10px 0; font-size: 13px; }
+  .new-product-link { font-size: 13px; }
+  .card-head input[type="search"], .card-head select { width: 100%; }
+  .card-head:has(> input, > select) { flex-wrap: wrap; }
+  .owed { min-height: 58px; }
+  .quick-actions button { min-height: 50px; }
+
+  /* Wide tables become cards: name on top, figures below, buttons at the end */
+  .cards, .cards tbody { display: block; }
+  .cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cards tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 9px 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .cards tr:has(> td:nth-child(6)), #statement-body .cards tr { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* four figures: two by two */
+  .cards tr:first-child { padding-top: 2px; }
+  .cards tr:last-child { padding-bottom: 2px; border-bottom: 0; }
+  .cards td, .cards td.num { display: block; padding: 0; border: 0; font-size: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .cards tbody tr:hover td { background: none; }
+  .cards td::before { display: block; color: var(--muted); content: attr(data-label); font-size: 11px; font-weight: 500; }
+  .cards td.title { order: -1; grid-column: 1 / -1; font-size: 15px; font-weight: 650; }
+  .cards td.title::before, .cards td[data-label=""]::before { display: none; }
+  .cards td[data-label=""] { order: 5; grid-column: 1 / -1; }
+  .cards td[data-label=""]:empty { display: none; }
+  .cards td.actions { display: flex; gap: 9px; }
+  .cards td.actions button { min-height: 44px; flex: 1; font-size: 13px; }
+  .cards td.actions:has(> :only-child) { grid-column: auto; justify-content: flex-end; }
+  .cards td.actions > :only-child { flex: 0 1 auto; padding-inline: 15px; }
+
+  /* Pop-ups slide up from the bottom like in a phone app */
+  dialog, dialog.wide { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; border: 0; border-radius: 22px 22px 0 0; }
+  dialog form, .dialog-body { padding: 20px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .dialog-head form { padding: 0; }
+  dialog[open] { animation: sheet .28s cubic-bezier(.2, .85, .3, 1); }
+  .dialog-actions button { min-height: 50px; flex: 1; font-size: 15px; }
+  #statement-body { max-height: 56dvh; }
+
+  /* Messages drop in at the top, clear of the tabs and pop-ups */
+  #toasts { inset: calc(10px + env(safe-area-inset-top)) 12px auto; width: auto; }
+  .toast-action, .toast-close { min-width: 44px; height: 44px; }
+  .chart-tip { font-size: 13px; }
+  .login-card { margin: 9vh auto; padding: 26px 20px; }
+  .login-card button.primary { min-height: 52px; font-size: 16px; }
+}
+@media (max-width: 360px) {
+  .main { padding-right: 11px; padding-left: 11px; }
+  .segmented button { padding: 7px 6px; font-size: 12px; }
+  #tabs button { font-size: 9.5px; }
+  table:not(.cards) :is(th, td) { padding: 9px 5px; font-size: 12px; }
+  table:not(.cards) .badge { white-space: normal; }
+}
+@keyframes sheet { from { transform: translateY(100%); } }
