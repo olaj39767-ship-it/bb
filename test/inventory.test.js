@@ -471,3 +471,16 @@ test('two sales at the same moment cannot both take the last units', async () =>
   // the database itself also refuses two live products with the same name
   await assert.rejects(inv.db.collection('products').insertOne({ _id: 999, name: 'x', key: 'eva75cl', active: 1 }), /duplicate key/);
 });
+
+test('separate copies of the app take turns, so they cannot oversell either', async () => {
+  const a = await open();
+  const b = await open({ dbName: a.db.databaseName });
+  const p = await addEva(a, 5);
+  const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => (i % 2 ? a : b).sell({ productId: p.id, qty: 1 }, ME)));
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 5);
+  assert.ok(results.filter((r) => r.status === 'rejected').every((r) => /Only 0/.test(r.reason.message)));
+  assert.equal((await a.product(p.id)).stock, 0);
+  // a lock left behind by a copy that died is taken over once it expires
+  await a.db.collection('locks').insertOne({ _id: 'write', owner: 'dead', until: Date.now() - 1 });
+  await a.setPrice(p.id, 'price', 2500);
+});

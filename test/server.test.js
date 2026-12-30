@@ -62,3 +62,21 @@ test('dashboard API requires login, records actions and exports', async (t) => {
   assert.equal(state.history.filter((e) => e.type === 'sale').at(-1).customer, 'Odunbaku');
   assert.match(await (await call('/api/export.csv')).text(), /"'=Eva"/);
 });
+
+test('logins work across copies of the app, end when the password changes, and lock after 5 wrong tries', async (t) => {
+  const inv = await open();
+  const start = async (password) => {
+    const server = createServer({ inv, config: { password, companyName: 'T' } }).listen(0);
+    t.after(() => server.close());
+    await new Promise((r) => server.once('listening', r));
+    return `http://127.0.0.1:${server.address().port}`;
+  };
+  const [one, two, changed] = [await start('secret-pass'), await start('secret-pass'), await start('other-pass')];
+  const login = (base, password) => fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+  const cookie = (await login(one, 'secret-pass')).headers.get('set-cookie').split(';')[0];
+  const state = async (base) => (await fetch(`${base}/api/state`, { headers: { cookie } })).status;
+  assert.equal(await state(two), 200);
+  assert.equal(await state(changed), 401);
+  for (let i = 0; i < 5; i++) assert.equal((await login(i % 2 ? one : two, 'nope')).status, 401);
+  assert.equal((await login(one, 'secret-pass')).status, 429);
+});

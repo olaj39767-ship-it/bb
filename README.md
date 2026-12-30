@@ -46,12 +46,18 @@ Six pages. The period buttons at the top (This month, This week, Yesterday, Toda
 ## Good to know
 - Count each product the way you sell it (pack, bag, dispenser bottle). To sell both packs and singles, add them as two products.
 - There is one login: the dashboard password gives full access. Do not share it.
-- Back up the `data` folder regularly (stop the app first); it holds all records.
+- Back up the MongoDB database regularly; it holds all records.
 - To open the dashboard from other devices, set `HOST=0.0.0.0` on a server and put it behind HTTPS.
 
 ## Database
 Data lives in MongoDB (collections `products`, `entries`, `customer_deletions`, `supplier_deletions`, `settings`, `counters`). The app creates its indexes itself. The old SQLite file is no longer used; if you still have one it is left untouched as a backup, and the app starts with an empty MongoDB.
 
-Run **one** app instance. Writes are queued inside the process so two requests can never sell the same last bottle; several instances would not queue behind each other.
+Writes take turns through a lock kept in the database, so two requests can never sell the same last bottle, even when several copies of the app are running.
+
+## Deploy on Vercel
+1. Import the GitHub repo. `vercel.json` already holds the build settings.
+2. Project Settings > Environment Variables: add `MONGODB_URI`, `DASHBOARD_PASSWORD` (long and unique: it is the only protection) and `COMPANY_NAME`. `.env` is never uploaded.
+3. MongoDB Atlas > Network Access: allow `0.0.0.0/0`. Vercel has no fixed address, so the database password must be strong.
+4. Redeploy. Changed variables only apply to new deployments.
 
 Tests start a temporary MongoDB automatically (`mongodb-memory-server`, downloaded on first run). To use your own server instead, set `MONGODB_TEST_URI`; each test uses its own throw-away database.

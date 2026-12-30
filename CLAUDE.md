@@ -7,6 +7,7 @@
   - `src/inventory.js` — MongoDB queries, stock mutations, and business logic (includes `performance()`, `goal()` and party renaming)
   - `src/server.js` — Password-protected web dashboard & HTTP routes
   - `src/config.js` & `src/util.js` — Environment config and shared helpers
+  - `src/index.js` starts the app locally; `api/index.js` + `vercel.json` run it on Vercel (keep no state in memory between requests)
   - `public/` — Dashboard frontend assets
   - `test/` — Test suites (`inventory.test.js`, `server.test.js`)
 
@@ -15,7 +16,7 @@
 - **Start app:** `npm start`
 
 ## Coding & Style Rules
-- **Keep the database safe:** Never bypass `src/inventory.js` for raw DB writes. Everything there is async; any change that reads before it writes must run inside `tx()` (the in-process write queue).
+- **Keep the database safe:** Never bypass `src/inventory.js` for raw DB writes. Everything there is async; any change that reads before it writes must run inside `tx()` (a write lock shared by all running copies). Never nest `tx()` calls.
 - **Auth boundary:** Keep every `/api` route behind the login check in `src/server.js`.
 - **Node 22 idioms:** Prefer built-in Node APIs (`node:test`, `node:assert`, the `mongodb` driver) over adding new npm dependencies unless asked.
 - **Minimal diffs:** Edit only the files required for the task; do not reformat unrelated code or touch `.env`.

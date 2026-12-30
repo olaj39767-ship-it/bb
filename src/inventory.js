@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const { MongoClient } = require('mongodb');
 const { toKobo, naira, dayIn, addDays } = require('./util');
 
@@ -16,17 +17,20 @@ const row = (d) => { if (!d) return d; const { _id, ...rest } = d; return { ...r
 // MongoDB-backed ledger. Money is integer kobo. Every function that touches the database is async.
 async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Africa/Lagos', lowStock = 10, now = () => new Date() } = {}) {
   if (!uri) throw new UserError('MONGODB_URI is not set.');
-  const client = new MongoClient(uri);
-  await client.connect();
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
+  try { await client.connect(); } catch (e) { await client.close().catch(() => {}); throw e; }
   const db = client.db(dbName);
   const C = {
     products: db.collection('products'), entries: db.collection('entries'), settings: db.collection('settings'), counters: db.collection('counters'),
     customer_deletions: db.collection('customer_deletions'), supplier_deletions: db.collection('supplier_deletions'),
+    locks: db.collection('locks'), sessions: db.collection('sessions'), login_tries: db.collection('login_tries'),
   };
   await Promise.all([
     C.products.createIndex({ key: 1 }, { unique: true, partialFilterExpression: { active: 1 }, name: 'product_key_active' }),
     C.entries.createIndex({ day: 1 }),
     C.entries.createIndex({ product_id: 1 }),
+    C.sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
+    C.login_tries.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
   ]);
 
   const expired = (ts) => Date.parse(ts) + RETENTION_MS <= now().getTime();
@@ -34,10 +38,43 @@ async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Af
   const today = () => dayIn(timezone, now());
   const nextId = async (name) => (await C.counters.findOneAndUpdate({ _id: name }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' })).seq;
 
-  // One writer at a time. Every change that reads before it writes runs through here, so two requests can never
-  // both see the same stock and both sell it. (One app process; see README before running several.)
+  // One writer at a time, across every running copy of the app (Vercel may run several). Every change that reads
+  // before it writes runs through here, so two requests can never both see the same stock and both sell it.
+  // Copies take turns through a lock document; it expires by itself if the copy holding it dies.
+  const LOCK_MS = 30000;
+  async function withLock(fn) {
+    const owner = crypto.randomUUID();
+    const giveUp = Date.now() + 10000;
+    for (;;) {
+      try {
+        // Matches a free or expired lock. If someone holds it, the upsert collides with their document instead.
+        await C.locks.updateOne({ _id: 'write', until: { $lt: Date.now() } }, { $set: { owner, until: Date.now() + LOCK_MS } }, { upsert: true });
+        break;
+      } catch (e) {
+        if (e.code !== 11000) throw e;
+        if (Date.now() > giveUp) throw new UserError('The app is busy. Please try again.');
+        await new Promise((r) => setTimeout(r, 20 + Math.random() * 60));
+      }
+    }
+    try { return await fn(); }
+    finally { await C.locks.deleteOne({ _id: 'write', owner }).catch(() => {}); }
+  }
   let chain = Promise.resolve();
-  const tx = (fn) => { const run = chain.then(fn); chain = run.catch(() => {}); return run; };
+  const tx = (fn) => { const run = chain.then(() => withLock(fn)); chain = run.catch(() => {}); return run; };
+
+  // Logins live in the database so every copy of the app recognises them. MongoDB clears expired ones itself.
+  const TRY_WINDOW_MS = 300000;
+  const auth = {
+    addSession: (id, ms) => C.sessions.insertOne({ _id: id, expires: new Date(Date.now() + ms) }),
+    hasSession: async (id) => Boolean(await C.sessions.findOne({ _id: id, expires: { $gt: new Date() } })),
+    // Counts this try and returns how many there have been from this address in the current 5 minutes.
+    countTry: async (ip) => {
+      const window = Math.floor(Date.now() / TRY_WINDOW_MS);
+      return (await C.login_tries.findOneAndUpdate({ _id: `${ip}|${window}` },
+        { $inc: { n: 1 }, $setOnInsert: { expires: new Date((window + 1) * TRY_WINDOW_MS) } }, { upsert: true, returnDocument: 'after' })).n;
+    },
+    clearTries: (ip) => C.login_tries.deleteOne({ _id: `${ip}|${Math.floor(Date.now() / TRY_WINDOW_MS)}` }),
+  };
 
   const STOCK = { $sum: { $switch: { branches: Object.entries(SIGN).filter(([, s]) => s).map(([t, s]) => ({ case: { $eq: ['$type', t] }, then: { $multiply: [s, '$qty'] } })), default: 0 } } };
   const stockMap = async (ids) => new Map((await C.entries.aggregate([
@@ -624,7 +661,7 @@ async function createInventory({ uri, dbName = 'water_inventory', timezone = 'Af
 
   const close = () => client.close();
 
-  return { db, close, today, products, product, find, addProduct, sell, restock, damage, expense, setPrice, removeProduct, restoreProduct,
+  return { db, close, auth, today, products, product, find, addProduct, sell, restock, damage, expense, setPrice, removeProduct, restoreProduct,
     entry, entries, voidEntry, restoreEntry, removeCustomer, restoreCustomer, renameCustomer, renameSupplier, trash, purge, undo, summary, profitLoss, customers, receivePayment, statement, suppliers, paySupplier, supplierStatement, removeSupplier, restoreSupplier, stock, projections, performance, goal, setTarget };
 }
 

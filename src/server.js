@@ -9,32 +9,28 @@ const BY = 'dashboard';
 
 function createServer({ inv, config }) {
   const app = express();
-  const sessions = new Map();
-  const fails = new Map();
   const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
+  // Only a hash is stored. Including the password means changing it signs everyone out.
+  const sessionId = (token) => crypto.createHmac('sha256', config.password).update(token).digest('hex');
+  // Vercel sits in front of the app and sets the visitor's real address itself.
+  if (config.trustProxy) app.set('trust proxy', true);
 
   app.use(express.json({ limit: '10kb' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
-  app.post('/api/login', (req, res) => {
-    const f = fails.get(req.ip) ?? { n: 0, until: 0 };
-    if (f.until > Date.now()) return res.status(429).json({ error: 'Too many tries. Wait 5 minutes.' });
-    if (!crypto.timingSafeEqual(hash(req.body?.password), hash(config.password))) {
-      f.n++;
-      if (f.n >= 5) { f.until = Date.now() + 300000; f.n = 0; }
-      fails.set(req.ip, f);
-      return res.status(401).json({ error: 'Wrong password' });
-    }
-    fails.delete(req.ip);
+  app.post('/api/login', async (req, res) => {
+    if (await inv.auth.countTry(req.ip) > 5) return res.status(429).json({ error: 'Too many tries. Wait 5 minutes.' });
+    if (!crypto.timingSafeEqual(hash(req.body?.password), hash(config.password))) return res.status(401).json({ error: 'Wrong password' });
+    await inv.auth.clearTries(req.ip);
     const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(token, Date.now() + SESSION_MS);
+    await inv.auth.addSession(sessionId(token), SESSION_MS);
     res.cookie('sid', token, { httpOnly: true, sameSite: 'strict', secure: req.secure || req.get('x-forwarded-proto') === 'https', maxAge: SESSION_MS });
     res.json({ ok: true });
   });
 
-  app.use('/api', (req, res, next) => {
+  app.use('/api', async (req, res, next) => {
     const token = /(?:^|;\s*)sid=([a-f0-9]+)/.exec(req.headers.cookie ?? '')?.[1];
-    if (!token || !(sessions.get(token) > Date.now())) return res.status(401).json({ error: 'Please log in' });
+    if (!token || !(await inv.auth.hasSession(sessionId(token)))) return res.status(401).json({ error: 'Please log in' });
     next();
   });
 

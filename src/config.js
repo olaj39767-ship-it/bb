@@ -13,5 +13,6 @@ module.exports = {
   host: process.env.HOST || '127.0.0.1',
   mongoUri: process.env.MONGODB_URI || '',
   mongoDb: process.env.MONGODB_DB || 'water_inventory',
+  trustProxy: Boolean(process.env.VERCEL),
   lowStock: Number(process.env.LOW_STOCK || 10),
 };
